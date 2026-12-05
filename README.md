@@ -59,7 +59,7 @@ rm demo.json                    # 恢复真实搜索
 - 用的是 Antigravity 没有公开文档的插件接口（在 2.38 上摸清并验证，细节见 [docs/PROTOCOL.md](docs/PROTOCOL.md)），Antigravity 升级后可能失效。
 - Antigravity 给每次搜索 10 秒，打字时还会取消旧的搜索，反应慢的插件会被重启。所以插件每次最多等 4 秒就回话：网络慢时先显示一部分结果，或者一行「飞书响应慢」，再搜一次就全了。
 - 群人数要逐个查，第一次搜时可能还没有，稍后再搜就有。
-- 分类前面的图标：Antigravity 只显示放在 Google 域名上的图片。默认用的是作者放在 Google Drive 上的公开图标。想换成自己的：把 `assets/lark-find-icon-dark.png` 传到你的 Google Drive，设成「知道链接的人可查看」，再把 `plugin.json` 里的 `iconUri` 改成 `https://lh3.googleusercontent.com/d/<文件 ID>`。
+- 分类前面的图标：Antigravity 只显示放在 Google 域名上的图片。默认用的是作者放在 Google Drive 上的公开图标。想换成自己的：把 `assets/lark-find-icon.png`（中灰，深浅两种主题下都看得清）传到你的 Google Drive，设成「知道链接的人可查看」，再把 `plugin.json` 里的 `iconUri` 改成 `https://lh3.googleusercontent.com/d/<文件 ID>`。
 
 ## 卸载
 
