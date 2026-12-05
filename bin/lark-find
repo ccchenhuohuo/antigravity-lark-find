@@ -133,12 +133,14 @@ def fetch_count(cid):
 
 
 def with_counts(items):
-    """回话时把已经查到的群人数写进灰字说明，群名本身不变。"""
+    """回话时把已经查到的群人数写进灰字说明，群名本身不变。
+    灰字说明为空时，菜单会拿 uri 的上一级顶上（同事那行显示一个「/」），所以至少给一个空格。"""
     out = []
     for it in items:
         cid = chat_id(it)
         n = _counts[cid][1] if cid and count_known(cid) else None
-        out.append(it if n is None else dict(it, description=" · ".join(filter(None, ["%d 人" % n, it.get("description")]))))
+        desc = " · ".join(filter(None, ["%d 人" % n if n is not None else "", it.get("description")]))
+        out.append(dict(it, description=desc or " "))
     return out
 
 
@@ -210,7 +212,7 @@ def handle_search(params):
     if not q:
         return {"ok": True, "items": []}
     if os.path.exists(DEMO):
-        return {"ok": True, "items": demo_search(q)}
+        return {"ok": True, "items": with_counts(demo_search(q))}
     try:
         items, complete = search(q)
     except Exception as e:  # noqa: BLE001 — 任何失败都要回一帧，别让菜单卡住

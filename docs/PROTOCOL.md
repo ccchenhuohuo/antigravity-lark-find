@@ -46,6 +46,7 @@ Antigravity 没有公开这部分文档。下面是在 **Antigravity 2.38.0 桌�
 
 - `failureKind` 的取值：`CONTEXT_FAILURE_KIND_UNAUTHENTICATED`、`_RATE_LIMITED`、`_UNAVAILABLE`。`ok:false` 的结果会在菜单里显示成一行不可选的提示，文字取 `userHelp`。
 - 用户选中一项后，agent 收到的是 `@[label](uri)`，外加一段 `Provider: <trigger>, Label: …, Value: <uri>, Uri: <uri>`。**`description` 只在菜单里显示，不会给 agent。**
+- `description` 为空时，菜单会把 `uri` 去掉最后一段后剩下的路径当灰字显示（比如 `lark://user/ou_x` 会显示成「/」）。不想要灰字，就给一个空格。
 
 ## 时限、取消和重启
 
