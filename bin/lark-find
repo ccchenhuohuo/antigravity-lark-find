@@ -1,0 +1,267 @@
+#!/usr/bin/python3 -I
+"""Lark Find（飞书寻找）：Antigravity @ 菜单的数据源。打 @lark-find:关键词，实时搜飞书同事和我在的群（只读）。
+
+  同事 → lark://user/<open_id>，label「名字（部门）」
+  群   → lark://chat/<chat_id>，label「群名（群聊/外部群）」，灰字说明「41 人 · 群简介」
+
+协议见 docs/PROTOCOL.md：stdin/stdout 上一行一个 JSON-RPC 2.0 帧，
+方法 exa.plugin_context_pb.ContextProviderService/{Probe,Search,ResolveUri}，参数和结果是 protojson。
+Antigravity 每次 Search 限时 10 秒；新进程只放一个请求进来；连着取消两次而插件一个都没回，就杀掉进程。
+所以每次搜索最多等 BUDGET 秒就回话，慢的部分在后台跑完，结果只在内存里复用，本机不存人员和群数据。
+插件根目录放一个 demo.json 就进入演示模式：只返回里面的虚构数据，录屏、截图不会暴露真实同事和群。
+"""
+
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+SERVICE = "exa.plugin_context_pb.ContextProviderService/"
+BUDGET = 4.0          # 每次搜索最多等 4 秒就回话
+CLI_TIMEOUT = 8       # 单个 lark-cli 最长跑 8 秒
+REUSE = 120           # 同一关键词的结果在内存里复用 2 分钟
+COUNT_REUSE = 600     # 群人数按群在内存里记 10 分钟
+PAGE = "6"            # 同事、群各最多 6 条
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DEMO = os.path.join(ROOT, "demo.json")
+LOG = os.path.join(os.environ.get("PLUGIN_DATA") or os.path.join(ROOT, ".data"), "provider.log")
+
+
+def find_cli():
+    """找 lark-cli：LARK_CLI 环境变量 > 常见安装位置 > PATH。
+    npm 装的是 node 启动脚本，换成同一个包里的原生程序，这样不依赖 PATH 里有没有 node。"""
+    candidates = [os.environ.get("LARK_CLI", ""), "~/.local/bin/lark-cli", "/opt/homebrew/bin/lark-cli",
+                  "/usr/local/bin/lark-cli", *glob.glob(os.path.expanduser("~/.nvm/versions/node/*/bin/lark-cli")),
+                  shutil.which("lark-cli") or ""]
+    for c in filter(None, candidates):
+        real = os.path.realpath(os.path.expanduser(c))
+        for p in (os.path.normpath(os.path.join(os.path.dirname(real), "..", "bin", "lark-cli")), real):
+            if os.path.isfile(p) and os.access(p, os.X_OK) and not p.endswith(".js"):
+                return p
+    return None
+
+
+CLI = find_cli()
+_lock = threading.Lock()
+_results = {}                          # 关键词 -> (到期时间, items)
+_counts = {}                           # chat_id -> (到期时间, 人数；不显示时为 None)
+_count_slots = threading.Semaphore(6)  # 查群人数最多同时 6 个
+
+
+def log(msg):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 1_000_000:
+            os.replace(LOG, LOG + ".1")
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # 日志里有搜索词，只给自己看
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write("%s pid=%d %s\n" % (time.strftime("%m-%d %H:%M:%S"), os.getpid(), msg))
+    except OSError:
+        pass
+
+
+def lark(*args):
+    """以我的身份跑一次 lark-cli，返回 data 部分。"""
+    if not CLI:
+        raise RuntimeError("找不到 lark-cli")
+    p = subprocess.run([CLI, *args, "--as", "user"], capture_output=True, text=True,
+                       timeout=CLI_TIMEOUT, stdin=subprocess.DEVNULL)
+    if p.returncode:
+        raise RuntimeError(((p.stderr or p.stdout).strip().splitlines() or ["lark-cli 退出码 %d" % p.returncode])[-1][:200])
+    return json.loads(p.stdout).get("data") or {}
+
+
+def clean(text, limit=60):
+    """label 会原样拼进给 agent 的 @[label](uri)：压掉换行，方括号换成全角，免得把 markdown 弄断。"""
+    text = " ".join((text or "").split()).replace("[", "【").replace("]", "】")
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def search_people(q):
+    """飞书认姓名、拼音全拼、首字母、英文名、花名。部门放进 label，因为 agent 只看得到 label 和 uri。"""
+    items = []
+    for u in lark("contact", "+search-user", "--query", q, "--page-size", PAGE).get("users") or []:
+        if not (u.get("open_id") and u.get("localized_name")):
+            continue
+        dept = clean(u.get("department"))
+        if u.get("is_cross_tenant"):
+            dept = "外部 · " + dept if dept else "外部"
+        name = clean(u["localized_name"], 30)
+        items.append({"uri": "lark://user/" + u["open_id"], "label": "%s（%s）" % (name, dept) if dept else name,
+                      "iconUri": "person"})
+    return items
+
+
+def search_chats(q):
+    """只按群名搜、只搜我在的群（不在群里也发不了消息）。"""
+    rows = lark("im", "+chat-search", "--query", q, "--page-size", PAGE, "--disable-search-by-user",
+                "--search-types", "private,external,public_joined").get("chats") or []
+    return [{"uri": "lark://chat/" + c["chat_id"],
+             "label": "%s（%s）" % (clean(c["name"], 40), "外部群" if c.get("external") else "群聊"),
+             "description": clean(c.get("description"), 40), "iconUri": "group"}
+            for c in rows
+            if re.fullmatch(r"oc_[0-9A-Za-z]+", c.get("chat_id") or "") and c.get("name")
+            and c.get("chat_status", "normal") == "normal"]
+
+
+def chat_id(item):
+    return item["uri"][len("lark://chat/"):] if item["uri"].startswith("lark://chat/") else None
+
+
+def count_known(cid):
+    hit = _counts.get(cid)
+    return hit is not None and hit[0] > time.time()
+
+
+def fetch_count(cid):
+    """群人数（不含机器人）。群主设了「人数仅群主和管理员可见」的不显示。"""
+    count = None
+    try:
+        with _count_slots:
+            d = lark("api", "GET", "/open-apis/im/v1/chats/" + cid)
+        if d.get("hide_member_count_setting") != "only_owner" and str(d.get("user_count", "")).isdigit():
+            count = int(d["user_count"])
+    except Exception as e:  # noqa: BLE001 — 查不到人数就不显示
+        log("member count error: %s" % e)
+    with _lock:
+        _counts[cid] = (time.time() + COUNT_REUSE, count)
+
+
+def with_counts(items):
+    """回话时把已经查到的群人数写进灰字说明，群名本身不变。"""
+    out = []
+    for it in items:
+        cid = chat_id(it)
+        n = _counts[cid][1] if cid and count_known(cid) else None
+        out.append(it if n is None else dict(it, description=" · ".join(filter(None, ["%d 人" % n, it.get("description")]))))
+    return out
+
+
+def remember(q, items):
+    with _lock:
+        _results[q] = (time.time() + REUSE, items)
+        for k in sorted(_results, key=lambda k: _results[k][0])[:max(0, len(_results) - 300)]:
+            del _results[k]
+
+
+def search(q):
+    """最多等 BUDGET 秒，返回 (items, 两路是否都拿到)；同事在前、群在后。
+    群搜到后马上在后台查人数；没跑完的那一路跑完后把完整结果记下，再搜同一个词就是全的。"""
+    hit = _results.get(q)
+    if hit and hit[0] > time.time():
+        return hit[1], True
+    found, errors = {}, []
+
+    def run(name, fn):
+        try:
+            found[name] = fn(q)
+            for cid in filter(None, map(chat_id, found[name])):
+                if not count_known(cid):
+                    threading.Thread(target=fetch_count, args=(cid,)).start()
+        except Exception as e:  # noqa: BLE001 — 一路失败不拖累另一路
+            errors.append(e)
+            log("%s %r error: %s" % (name, q, e))
+
+    legs = [threading.Thread(target=run, args=leg) for leg in (("people", search_people), ("chats", search_chats))]
+    for t in legs:
+        t.start()
+    end = time.time() + BUDGET
+    for t in legs:
+        t.join(max(0.0, end - time.time()))
+    collect = lambda: found.get("people", []) + found.get("chats", [])  # noqa: E731
+    if len(found) == 2:
+        remember(q, collect())
+        return collect(), True
+    if any(t.is_alive() for t in legs):
+        def finish():
+            for t in legs:
+                t.join()
+            if len(found) == 2:
+                remember(q, collect())
+        threading.Thread(target=finish).start()
+    elif not found:
+        raise errors[0]
+    return collect(), False
+
+
+def demo_search(q):
+    """演示模式：在 demo.json 的虚构数据里按 match 关键词匹配。"""
+    with open(DEMO, encoding="utf-8") as f:
+        rows = json.load(f)
+    q = "".join(q.lower().split())
+    return [{k: v for k, v in r.items() if k != "match"} for r in rows
+            if any(q in "".join(m.lower().split()) for m in [r["label"], *r.get("match", [])])][:12]
+
+
+def handle_probe(_):
+    if CLI or os.path.exists(DEMO):
+        return {"contractVersion": 1, "status": "PROBE_STATUS_OK"}
+    return {"contractVersion": 1, "status": "PROBE_STATUS_ERROR",
+            "statusMessage": "找不到 lark-cli：先 npm i -g @larksuite/cli，再 lark-cli auth login"}
+
+
+def handle_search(params):
+    q = (params.get("query") or "").strip()
+    if not q:
+        return {"ok": True, "items": []}
+    if os.path.exists(DEMO):
+        return {"ok": True, "items": demo_search(q)}
+    try:
+        items, complete = search(q)
+    except Exception as e:  # noqa: BLE001 — 任何失败都要回一帧，别让菜单卡住
+        msg = str(e)
+        if any(w in msg.lower() for w in ("auth", "token", "login")):
+            return {"ok": False, "errorMessage": msg, "failureKind": "CONTEXT_FAILURE_KIND_UNAUTHENTICATED",
+                    "userHelp": "在终端运行 lark-cli auth login 重新授权"}
+        return {"ok": False, "errorMessage": msg, "failureKind": "CONTEXT_FAILURE_KIND_UNAVAILABLE"}
+    if not items and not complete:  # 两路都还没回来：给一行提示，别显示成「没有结果」
+        return {"ok": False, "errorMessage": "飞书响应慢", "userHelp": "飞书响应慢，稍等几秒再搜一次",
+                "failureKind": "CONTEXT_FAILURE_KIND_UNAVAILABLE"}
+    settled = complete and all(count_known(cid) for cid in filter(None, map(chat_id, items)))
+    return {"ok": True, "items": with_counts(items), "cacheTtlSeconds": REUSE if settled else 0}
+
+
+def handle_resolve(params):
+    known = [it for _, items in list(_results.values()) for it in items]
+    item = next((it for it in known if it["uri"] == params.get("uri")), None)
+    return {"ok": True, "item": item} if item else {"ok": False, "errorMessage": "不认识这个地址"}
+
+
+HANDLERS = {"Probe": handle_probe, "Search": handle_search, "ResolveUri": handle_resolve}
+_out = threading.Lock()
+
+
+def answer(frame):
+    method = (frame.get("method") or "").replace(SERVICE, "", 1)
+    params = frame.get("params") or {}
+    reply, t0 = {"jsonrpc": "2.0", "id": frame.get("id")}, time.time()
+    try:
+        reply["result"] = HANDLERS[method](params)
+    except Exception as e:  # noqa: BLE001 — 没有这个方法或意外出错，也要回一帧
+        reply["error"] = {"code": 13, "message": ("%s: %s" % (method, e))[:300]}
+    with _out:
+        sys.stdout.buffer.write((json.dumps(reply, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+    result = reply.get("result", {})
+    log("%s %r -> %s %d items %dms" % (method, params.get("query", ""), "ok" if result.get("ok", "error" not in reply) else "fail",
+                                       len(result.get("items") or []), (time.time() - t0) * 1000))
+
+
+def main():
+    log("start cli=%s demo=%s" % (CLI, os.path.exists(DEMO)))
+    for line in sys.stdin.buffer:
+        try:
+            frame = json.loads(line)
+        except ValueError:
+            continue
+        if not frame.get("cancel"):  # 取消帧不用回：Antigravity 不看插件对已取消请求的回复
+            threading.Thread(target=answer, args=(frame,)).start()
+
+
+if __name__ == "__main__":
+    main()

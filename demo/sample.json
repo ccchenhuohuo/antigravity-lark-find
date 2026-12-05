@@ -1,0 +1,117 @@
+[
+ {
+  "uri": "lark://user/ou_demo01",
+  "label": "林小雨（产品中心-增长组）",
+  "iconUri": "person",
+  "match": [
+   "linxiaoyu",
+   "lxy",
+   "xiaoyu"
+  ]
+ },
+ {
+  "uri": "lark://user/ou_demo02",
+  "label": "张一帆（产品中心-设计组）",
+  "iconUri": "person",
+  "match": [
+   "zhangyifan",
+   "zyf"
+  ]
+ },
+ {
+  "uri": "lark://user/ou_demo03",
+  "label": "周明（研发中心-前端组）",
+  "iconUri": "person",
+  "match": [
+   "zhouming",
+   "zm"
+  ]
+ },
+ {
+  "uri": "lark://user/ou_demo04",
+  "label": "陈思远（市场部-品牌组）",
+  "iconUri": "person",
+  "match": [
+   "chensiyuan",
+   "csy"
+  ]
+ },
+ {
+  "uri": "lark://user/ou_demo05",
+  "label": "王可（销售部-华东区）",
+  "iconUri": "person",
+  "match": [
+   "wangke",
+   "wk"
+  ]
+ },
+ {
+  "uri": "lark://user/ou_demo06",
+  "label": "Alex Li（外部 · 合作伙伴）",
+  "iconUri": "person",
+  "match": [
+   "alexli",
+   "al"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo01",
+  "label": "产品周会（群聊）",
+  "description": "12 人",
+  "iconUri": "group",
+  "match": [
+   "chanpinzhouhui",
+   "cpzh"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo02",
+  "label": "产品需求池（群聊）",
+  "description": "18 人 · 需求排期同步",
+  "iconUri": "group",
+  "match": [
+   "chanpinxuqiuchi",
+   "cpxqc"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo03",
+  "label": "增长实验讨论（群聊）",
+  "description": "8 人",
+  "iconUri": "group",
+  "match": [
+   "zengzhangshiyan",
+   "zzsy"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo04",
+  "label": "Q1 发布作战室（群聊）",
+  "description": "23 人 · 发布节奏",
+  "iconUri": "group",
+  "match": [
+   "q1fabu",
+   "fabu"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo05",
+  "label": "设计评审（群聊）",
+  "description": "6 人",
+  "iconUri": "group",
+  "match": [
+   "shejipingshen",
+   "sjps"
+  ]
+ },
+ {
+  "uri": "lark://chat/oc_demo06",
+  "label": "供应商对接（外部群）",
+  "description": "5 人",
+  "iconUri": "group",
+  "match": [
+   "gongyingshang",
+   "gys"
+  ]
+ }
+]

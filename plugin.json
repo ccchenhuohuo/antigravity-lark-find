@@ -1,0 +1,31 @@
+{
+  "name": "lark-find",
+  "displayName": "飞书寻找 Lark Find",
+  "version": "1.0.0",
+  "description": "在 Antigravity 对话框里打 @lark-find:姓名、群名、拼音或缩写，实时搜飞书同事和你在的群，选中后作为上下文交给 agent。Mention Feishu/Lark colleagues and group chats from the Antigravity @ menu.",
+  "logo": "assets/lark-find-icon.svg",
+  "author": {
+    "name": "ccchenhuohuo",
+    "url": "https://github.com/ccchenhuohuo"
+  },
+  "homepage": "https://github.com/ccchenhuohuo/antigravity-lark-find",
+  "repository": "https://github.com/ccchenhuohuo/antigravity-lark-find",
+  "license": "MIT",
+  "extensions": {
+    "com.google.antigravity": {
+      "contextProviders": {
+        "lark-find": {
+          "trigger": "lark-find",
+          "label": "飞书寻找",
+          "iconUri": "https://lh3.googleusercontent.com/d/12RST_wbFdTLcKLjRk_BgI3UFqdVDShzr",
+          "command": [
+            "${PLUGIN_ROOT}/bin/lark-find",
+            "context-provider"
+          ],
+          "persistent": true,
+          "debounceMs": 450
+        }
+      }
+    }
+  }
+}
