@@ -2,10 +2,9 @@
 
 在 [Antigravity](https://antigravity.google) 的对话框里 @ 飞书同事和群，把人直接交给 agent。
 
-```
-@lark-find:zs      →  张三（产品中心-增长组）
-                      产品周会（群聊）  12 人
-```
+![飞书寻找演示：打 @lark-find:产品 列出同事和群，拼音首字母也能搜，选中后交给 agent](docs/demo.gif)
+
+演示用的是虚构数据。[看视频版](docs/demo.mp4)
 
 ## 能做什么
 
