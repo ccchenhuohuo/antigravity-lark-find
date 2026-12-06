@@ -2,9 +2,9 @@
 
 在 [Antigravity](https://antigravity.google) 的对话框里 @ 飞书同事和群，把人直接交给 agent。
 
-![飞书寻找演示：打 @lark-find:产品 列出同事和群，拼音首字母也能搜，选中后交给 agent](docs/demo.gif)
+![飞书寻找：撕掉在飞书和 Antigravity 之间来回复制粘贴的旧做法，打 @ 就能找到飞书同事和群](docs/demo.gif)
 
-演示用的是虚构数据。[看视频版](docs/demo.mp4)
+[看完整介绍片（70 秒）](docs/demo.mp4)。片中演了两种常见用法：子会话卡住时，开 side question @ 同事，让 AI 去你们的聊天里找答案，再转回主会话；同事在飞书上来问时，让 AI 读完聊天和项目代码，起草回复，你确认后再发。画面里的人名和数据都是虚构的。
 
 ## 能做什么
 
@@ -74,6 +74,7 @@ rm -rf ~/.gemini/config/plugins/lark-find
 - Install: `git clone https://github.com/ccchenhuohuo/antigravity-lark-find ~/.gemini/config/plugins/lark-find` (Antigravity hot-loads plugins). Requires Antigravity 2.x desktop with plugin context providers enabled for your account, `lark-cli auth login`, and `python3` on macOS/Linux.
 - Read-only, nothing about people or chats is written to disk; results are reused in memory for 2 minutes.
 - Built on Antigravity's undocumented context-provider protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- The [70-second intro film](docs/demo.mp4) (in Chinese) shows two everyday uses: open a side question, @ a colleague and let the agent find the answer in your chat, then pass it back to the main session; or have the agent read a colleague's question and your code before drafting a reply that you confirm before it is sent.
 
 ## License
 
